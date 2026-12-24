@@ -61,9 +61,10 @@ trait CloneTestFunctionsTrait
      *
      * @throws \Exception
      */
-    protected function doTestCloneForbiddenAction(?string $id = null, array $params = [], ?string $userLogin = null, $messages = [static::getErrorMessageRestrictedAccess()], $errorCode = Response::HTTP_UNPROCESSABLE_ENTITY): void
+    protected function doTestCloneForbiddenAction(?string $id = null, array $params = [], ?string $userLogin = null, ?array $messages = null, $errorCode = Response::HTTP_UNPROCESSABLE_ENTITY): void
     {
         $params += [static::identifier => $id ?? static::defaultEntityId];
+        $messages = $messages ?? [static::getErrorMessageRestrictedAccess()];
 
         $apiOutput = self::httpPostWithLogin(['name' => static::getCloneRouteName(), 'params' => $params], $userLogin);
 

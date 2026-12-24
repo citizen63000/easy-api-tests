@@ -1,6 +1,6 @@
 <?php
 
-namespace EasyApiTests\Tests\Unit\Crud;
+namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
 use EasyApiTests\Crud\Functions\CrudFunctionsTestTrait;
 use PHPUnit\Framework\TestCase;
