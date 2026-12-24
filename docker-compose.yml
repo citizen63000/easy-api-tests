@@ -1,6 +1,6 @@
 services:
   app:
-    container_name: app
+    container_name: easy-api-tests-app
     build: .
     volumes:
       - .:/app
