@@ -10,8 +10,8 @@ trait AuthenticationTestFunctionsTrait
 
     protected function checkAuthenticateResponse(array $response): void
     {
-        self::arrayHasKey('token', $response);
-        self::arrayHasKey('refreshToken', $response);
+        self::assertArrayHasKey('token', $response);
+        self::assertArrayHasKey('refreshToken', $response);
         self::checkPayloadContent($token = JWS::load($response['token'])->getPayload());
     }
 

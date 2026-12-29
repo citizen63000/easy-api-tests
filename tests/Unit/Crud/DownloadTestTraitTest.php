@@ -7,43 +7,86 @@ use PHPUnit\Framework\TestCase;
 
 class DownloadTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    protected function setUp(): void
     {
-        $this->assertTrue(trait_exists(DownloadTestTrait::class));
+        DownloadTestTraitHarness::$downloadRouteCalls = [];
     }
 
-    public function testTraitUsesDownloadTestFunctionsTrait(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $traits = class_uses(DownloadTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\DownloadTestFunctionsTrait', $traits);
+        $harness = new DownloadTestTraitHarness('harness');
+
+        $harness->testDownload();
+        $harness->testGetNotFound();
+        $harness->testGetWithoutAuthentication();
+        $harness->testGetWithoutRight();
+
+        $this->assertSame([
+            ['doTestDownload', []],
+            ['doTestGetNotFound', []],
+            ['doTestGetWithoutAuthentication', []],
+            ['doTestGetWithoutRight', []],
+        ], $harness->calls);
     }
 
-    public function testTraitUsesGetTestFunctionsTrait(): void
+    public function testGetRouteNameDelegatesToDownloadRouteName(): void
     {
-        $traits = class_uses(DownloadTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\GetTestFunctionsTrait', $traits);
+        $this->assertSame('article_download', DownloadTestTraitHarness::proxyGetGetRouteName());
+        $this->assertSame([[]], DownloadTestTraitHarness::$downloadRouteCalls);
     }
 
-    public function testTestMethodsExist(): void
+    public function testInitExecuteSetupOnAllTestDisablesSetup(): void
     {
-        $reflection = new \ReflectionClass(DownloadTestTrait::class);
+        DownloadTestTraitHarness::$executeSetupOnAllTest = true;
 
-        $methods = ['testDownload', 'testGetNotFound', 'testGetWithoutAuthentication', 'testGetWithoutRight'];
+        DownloadTestTraitHarness::proxyInitExecuteSetupOnAllTest();
 
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-        }
+        $this->assertFalse(DownloadTestTraitHarness::$executeSetupOnAllTest);
+    }
+}
+
+class DownloadTestTraitHarness extends TestCase
+{
+    use DownloadTestTrait;
+
+    public static ?bool $executeSetupOnAllTest = null;
+    public static array $downloadRouteCalls = [];
+    public array $calls = [];
+
+    protected static function getDownloadRouteName(): string
+    {
+        self::$downloadRouteCalls[] = \func_get_args();
+
+        return 'article_download';
     }
 
-    public function testInitExecuteSetupOnAllTestExists(): void
+    public static function proxyGetGetRouteName(): string
     {
-        $reflection = new \ReflectionClass(DownloadTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('initExecuteSetupOnAllTest'));
+        return static::getGetRouteName();
     }
 
-    public function testGetGetRouteNameOverridden(): void
+    public function doTestDownload(?string $id = null, ?string $filename = null, ?string $folder = null, ?string $userLogin = null): void
     {
-        $reflection = new \ReflectionClass(DownloadTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('getGetRouteName'));
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestGetNotFound(?string $id = null, ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestGetWithoutAuthentication(?string $id = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestGetWithoutRight(?string $id = null, ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public static function proxyInitExecuteSetupOnAllTest(): void
+    {
+        static::initExecuteSetupOnAllTest();
     }
 }

@@ -21,12 +21,13 @@ trait CloneTestFunctionsTrait
         static::assertEquals(Response::HTTP_CREATED, $apiOutput->getStatusCode());
         $result = $apiOutput->getData();
         $expectedResult = $this->getExpectedResponse($filename, static::$cloneActionType, $result, true);
+        $clonedId = $result['id'] ?? null;
         static::assertAssessableContent($expectedResult, $result);
         static::assertEquals($expectedResult, $result, "Assert failed for file {$filename}");
 
         // Get after create
         if ($testGetAfterClone) {
-            $this->doTestGetAfterSave($expectedResult['id'], $filename, $userLogin);
+            $this->doTestGetAfterSave($clonedId ?? ($expectedResult['id'] ?? null), $filename, $userLogin);
         }
     }
 

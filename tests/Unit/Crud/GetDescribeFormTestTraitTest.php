@@ -7,31 +7,62 @@ use PHPUnit\Framework\TestCase;
 
 class GetDescribeFormTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $this->assertTrue(trait_exists(GetDescribeFormTestTrait::class));
+        $harness = new GetDescribeFormTestTraitHarness('harness');
+
+        $harness->testForPost();
+        $harness->testForPut();
+        $harness->testGetWithoutAuthentication();
+        $harness->testGetWithoutRightC403();
+
+        $this->assertSame([
+            ['doTestGetDescribeFormForPost', []],
+            ['doTestGetDescribeFormForPut', []],
+            ['doTestGetDescribeFormWithoutAuthentication', []],
+            ['doTestGetDescribeFormWithoutRight', []],
+        ], $harness->calls);
     }
 
-    public function testTraitUsesDescribeFormTestFunctionsTrait(): void
+    public function testInitExecuteSetupOnAllTestDisablesSetup(): void
     {
-        $traits = class_uses(GetDescribeFormTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\DescribeFormTestFunctionsTrait', $traits);
+        GetDescribeFormTestTraitHarness::$executeSetupOnAllTest = true;
+
+        GetDescribeFormTestTraitHarness::proxyInitExecuteSetupOnAllTest();
+
+        $this->assertFalse(GetDescribeFormTestTraitHarness::$executeSetupOnAllTest);
+    }
+}
+
+class GetDescribeFormTestTraitHarness extends TestCase
+{
+    use GetDescribeFormTestTrait;
+
+    public static ?bool $executeSetupOnAllTest = null;
+    public array $calls = [];
+
+    public function doTestGetDescribeFormForPost(array $params = [], ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTestMethodsExist(): void
+    public function doTestGetDescribeFormForPut(array $params = [], ?string $userLogin = null): void
     {
-        $reflection = new \ReflectionClass(GetDescribeFormTestTrait::class);
-
-        $methods = ['testForPost', 'testForPut', 'testGetWithoutAuthentication', 'testGetWithoutRightC403'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-        }
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testInitExecuteSetupOnAllTestExists(): void
+    public function doTestGetDescribeFormWithoutAuthentication(array $params = []): void
     {
-        $reflection = new \ReflectionClass(GetDescribeFormTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('initExecuteSetupOnAllTest'));
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestGetDescribeFormWithoutRight(?string $userLogin = null, array $params = []): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public static function proxyInitExecuteSetupOnAllTest(): void
+    {
+        static::initExecuteSetupOnAllTest();
     }
 }

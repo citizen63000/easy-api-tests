@@ -4,118 +4,133 @@ namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
 use EasyApiTests\Crud\Functions\AuthenticationTestFunctionsTrait;
 use Namshi\JOSE\JWS;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 class AuthenticationTestFunctionsTraitTest extends TestCase
 {
     use AuthenticationTestFunctionsTrait;
 
-    private ContainerInterface $container;
-
-    protected function setUp(): void
-    {
-        $this->container = $this->createMockContainer();
-    }
-
-    protected function createMockContainer(): ContainerInterface
-    {
-        $container = $this->createMock(ContainerInterface::class);
-        $container->method('getParameter')
-            ->with('jwt_token_ttl')
-            ->willReturn(3600);
-
-        return $container;
-    }
+    private const int TOKEN_TTL = 3600;
+    private const string SIGNING_KEY = 'easy-api-tests-authentication-secret';
 
     protected static function getContainer(): ContainerInterface
     {
         static $container = null;
+
         if (null === $container) {
-            $test = new static('test');
-            $container = $test->createMock(ContainerInterface::class);
-            $container->method('getParameter')
-                ->with('jwt_token_ttl')
-                ->willReturn(3600);
+            $container = new Container();
+            $container->setParameter('jwt_token_ttl', self::TOKEN_TTL);
         }
 
         return $container;
     }
 
-    public function testCheckPayloadContentValid(): void
+    public function testCheckAuthenticateResponseAcceptsValidSignedJws(): void
     {
-        $currentTime = time();
+        $issuedAt = 1700000000;
         $payload = [
-            'iat' => $currentTime,
-            'exp' => $currentTime + 3600,
+            'iat' => $issuedAt,
+            'exp' => $issuedAt + self::TOKEN_TTL,
+            'sub' => 'user-123',
         ];
+        $token = self::createSignedJws($payload);
 
-        // This should not throw any exception
-        $this->checkPayloadContent($payload);
+        $loadedJws = JWS::load($token);
+        $this->assertTrue($loadedJws->verify(self::SIGNING_KEY, 'HS256'));
 
-        // If we get here, the test passed
-        $this->assertTrue(true);
-    }
-
-    public function testCheckPayloadContentMissingIat(): void
-    {
-        $this->expectException(\PHPUnit\Framework\AssertionFailedError::class);
-
-        $payload = [
-            'exp' => time() + 3600,
-        ];
-
-        $this->checkPayloadContent($payload);
-    }
-
-    public function testCheckPayloadContentMissingExp(): void
-    {
-        $this->expectException(\PHPUnit\Framework\AssertionFailedError::class);
-
-        $payload = [
-            'iat' => time(),
-        ];
-
-        $this->checkPayloadContent($payload);
-    }
-
-    public function testCheckPayloadContentWrongExpiration(): void
-    {
-        $this->expectException(\PHPUnit\Framework\AssertionFailedError::class);
-
-        $currentTime = time();
-        $payload = [
-            'iat' => $currentTime,
-            'exp' => $currentTime + 7200, // Wrong expiration (should be 3600)
-        ];
-
-        $this->checkPayloadContent($payload);
-    }
-
-    /**
-     * This test is more complex as it requires a valid JWT token
-     * In a real scenario, you would mock the JWS::load method.
-     */
-    public function testCheckAuthenticateResponseStructure(): void
-    {
-        // Create a simple JWT token for testing
-        $header = json_encode(['typ' => 'JWT', 'alg' => 'none']);
-        $payload = json_encode(['iat' => time(), 'exp' => time() + 3600]);
-        $signature = '';
-
-        $token = base64_encode($header).'.'.base64_encode($payload).'.'.$signature;
-
-        $response = [
+        $this->checkAuthenticateResponse([
             'token' => $token,
-            'refreshToken' => 'refresh_token_value',
+            'refreshToken' => 'refresh-token-value',
+        ]);
+
+        $this->assertSame($payload, $loadedJws->getPayload());
+        $this->assertSame(self::TOKEN_TTL, $payload['exp'] - $payload['iat']);
+    }
+
+    public function testCheckAuthenticateResponseRequiresToken(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->checkAuthenticateResponse([
+            'refreshToken' => 'refresh-token-value',
+        ]);
+    }
+
+    public function testCheckAuthenticateResponseRequiresRefreshToken(): void
+    {
+        $issuedAt = 1700000000;
+
+        $this->expectException(AssertionFailedError::class);
+
+        $this->checkAuthenticateResponse([
+            'token' => self::createSignedJws([
+                'iat' => $issuedAt,
+                'exp' => $issuedAt + self::TOKEN_TTL,
+            ]),
+        ]);
+    }
+
+    public function testCheckAuthenticateResponseRejectsInvalidToken(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('is an invalid JWS');
+
+        $this->checkAuthenticateResponse([
+            'token' => 'not-a-valid-jws',
+            'refreshToken' => 'refresh-token-value',
+        ]);
+    }
+
+    public function testCheckPayloadContentValidatesRealTtl(): void
+    {
+        $issuedAt = 1700000000;
+        $payload = [
+            'iat' => $issuedAt,
+            'exp' => $issuedAt + self::TOKEN_TTL,
         ];
 
-        // Mock the JWS::load to avoid actual JWT processing
-        // In a real test, you would use a proper JWT library or mock
-        // For now, we'll test the structure validation part
+        $this->checkPayloadContent($payload);
 
-        // This test verifies the response has the required keys
-        $this->assertArrayHasKey('token', $response);
-        $this->assertArrayHasKey('refreshToken', $response);
+        $this->assertSame(self::TOKEN_TTL, $payload['exp'] - $payload['iat']);
+    }
+
+    public function testCheckPayloadContentRequiresIat(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->checkPayloadContent([
+            'exp' => 1700000000 + self::TOKEN_TTL,
+        ]);
+    }
+
+    public function testCheckPayloadContentRequiresExp(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->checkPayloadContent([
+            'iat' => 1700000000,
+        ]);
+    }
+
+    public function testCheckPayloadContentRejectsWrongExpiration(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->checkPayloadContent([
+            'iat' => 1700000000,
+            'exp' => 1700000000 + (2 * self::TOKEN_TTL),
+        ]);
+    }
+
+    private static function createSignedJws(array $payload): string
+    {
+        $jws = new JWS(['typ' => 'JWT', 'alg' => 'HS256']);
+        $jws->setPayload($payload);
+        $jws->sign(self::SIGNING_KEY);
+
+        return $jws->getTokenString();
     }
 }

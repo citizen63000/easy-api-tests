@@ -353,7 +353,7 @@ easy-api-tests/
 ### Environment Variables
 
 The `docker-compose.yml` file automatically configures:
-- PHP 8.3 with required extensions
+- PHP 8.4 with required extensions
 - Xdebug for debugging
 - Volumes for real-time development
 

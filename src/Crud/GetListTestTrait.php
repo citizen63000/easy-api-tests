@@ -37,7 +37,7 @@ trait GetListTestTrait
      */
     public function testGetPageLimit(): void
     {
-        $this->doTestGetListPaginate('page'.static::$paginationPage.'Limit'.static::$paginationPage.'.json', static::$paginationPage, static::$paginationLimit);
+        $this->doTestGetListPaginate('page'.static::$paginationPage.'Limit'.static::$paginationLimit.'.json', static::$paginationPage, static::$paginationLimit);
     }
 
     /**

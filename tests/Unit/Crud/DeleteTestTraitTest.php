@@ -7,31 +7,64 @@ use PHPUnit\Framework\TestCase;
 
 class DeleteTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $this->assertTrue(trait_exists(DeleteTestTrait::class));
+        $harness = new DeleteTestTraitHarness('harness');
+
+        $harness->testDelete();
+        $harness->testDeleteNotFound();
+        $harness->testDeleteWithoutAuthentication();
+        $harness->testDeleteWithoutRight403();
+
+        $this->assertSame([
+            ['doTestDelete', []],
+            ['doTestDeleteNotFound', ['missing-404']],
+            ['doTestDeleteWithoutAuthentication', []],
+            ['doTestDeleteWithoutRight', []],
+        ], $harness->calls);
     }
 
-    public function testTraitUsesDeleteTestFunctionsTrait(): void
+    public function testInitExecuteSetupOnAllTestDisablesSetup(): void
     {
-        $traits = class_uses(DeleteTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\DeleteTestFunctionsTrait', $traits);
+        DeleteTestTraitHarness::$executeSetupOnAllTest = true;
+
+        DeleteTestTraitHarness::proxyInitExecuteSetupOnAllTest();
+
+        $this->assertFalse(DeleteTestTraitHarness::$executeSetupOnAllTest);
+    }
+}
+
+class DeleteTestTraitHarness extends TestCase
+{
+    use DeleteTestTrait;
+
+    protected const string defaultEntityNotFoundId = 'missing-404';
+
+    public static ?bool $executeSetupOnAllTest = null;
+    public array $calls = [];
+
+    public function doTestDelete(?string $id = null, array $additionalParameters = [], ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTestMethodsExist(): void
+    public function doTestDeleteNotFound(string $id, ?string $userLogin = null): void
     {
-        $reflection = new \ReflectionClass(DeleteTestTrait::class);
-
-        $methods = ['testDelete', 'testDeleteNotFound', 'testDeleteWithoutAuthentication', 'testDeleteWithoutRight403'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-        }
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testInitExecuteSetupOnAllTestExists(): void
+    public function doTestDeleteWithoutAuthentication(?string $id = null): void
     {
-        $reflection = new \ReflectionClass(DeleteTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('initExecuteSetupOnAllTest'));
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestDeleteWithoutRight(?string $id = null, ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public static function proxyInitExecuteSetupOnAllTest(): void
+    {
+        static::initExecuteSetupOnAllTest();
     }
 }
