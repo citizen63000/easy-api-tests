@@ -310,6 +310,13 @@ docker compose exec app composer test -- tests/Unit/Crud/
 docker compose exec app composer test -- --testdox
 ```
 
+#### Coverage
+```bash
+docker compose exec app ./vendor/bin/phpunit --configuration phpunit.xml.dist --coverage-text
+```
+
+`src/EasyApiTestsBundle.php` is intentionally excluded from coverage in `phpunit.xml.dist`: it is an empty Symfony bundle class with no behavior of its own to test.
+
 #### Check code style
 ```bash
 docker compose exec app composer clean-code
