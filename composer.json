@@ -17,7 +17,7 @@
     "require": {
         "php": "^8.3",
         "ext-pdo": "*",
-        "citizen63000/easy-api-core": "dev-dev-3.0",
+        "citizen63000/easy-api-core": "^3.0",
         "namshi/jose": "^7.2|^8.0",
         "phpunit/php-code-coverage": "^9.2|^10.0|^11.0",
         "phpunit/phpunit": "^9.6|^10.0|^11.0",
