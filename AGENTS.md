@@ -7,7 +7,7 @@ Instructions pour les contributeurs et agents IA travaillant sur **citizen63000/
 - Package Composer : `citizen63000/easy-api-tests`
 - Namespace principal : `EasyApiTests\`
 - Type : bundle Symfony qui fournit des traits et classes pour faciliter les tests fonctionnels d'API REST.
-- PHP : `^8.3` (composer.json) ; conteneur Docker en PHP 8.4.
+- PHP : `^8.4` (composer.json) ; conteneur Docker en PHP 8.4.
 
 Pour la documentation fonctionnelle complète (installation, configuration, utilisation des traits CRUD, fixtures, assertions), **se référer au `README.md`** qui fait autorité. Ce fichier ne duplique pas ces informations.
 
@@ -72,7 +72,7 @@ Conventions :
 ## Conventions du bundle
 
 - Autoload PSR-4 : `EasyApiTests\` vers `src/`.
-- PHP 8.3 est la version minimale supportée (composer.json).
+- PHP 8.4 est la version minimale supportée (composer.json).
 - Conserver le style du fichier modifié et des types de retour explicites pour le nouveau code.
 - Vérifier les versions réelles dans `composer.json` et `vendor/` avant d'utiliser une API Symfony ou PHPUnit.
 - Le script `composer clean-code` existe et utilise PHP-CS-Fixer (configuration dans `.php-cs`).
