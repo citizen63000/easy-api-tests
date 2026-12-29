@@ -2,50 +2,79 @@
 
 namespace EasyApiTests\Tests\Unit\Crud;
 
+use EasyApiTests\Core\ApiOutput;
 use EasyApiTests\Crud\GetListTestTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 class GetListTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactFilenamesAndPagination(): void
     {
-        $this->assertTrue(trait_exists(GetListTestTrait::class));
+        $harness = new GetListTestTraitHarness('harness');
+
+        $harness->testGet();
+        $harness->testGetAll();
+        $harness->testGetPageLimit();
+        $harness->testGetWithoutAuthentication();
+        $harness->testGetWithoutRight();
+
+        $this->assertSame([
+            ['doTestGetListPaginate', ['nominalCase.json', 1, 10]],
+            ['doTestGetList', ['getAll.json']],
+            ['doTestGetListPaginate', ['page2Limit3.json', 2, 3]],
+            ['doTestGetWithoutAuthentication', []],
+            ['doTestGetWithoutRight', []],
+        ], $harness->calls);
     }
 
-    public function testTraitUsesGetListTestFunctionsTrait(): void
+    public function testInitExecuteSetupOnAllTestDisablesSetup(): void
     {
-        $traits = class_uses(GetListTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\GetListTestFunctionsTrait', $traits);
+        GetListTestTraitHarness::$executeSetupOnAllTest = true;
+
+        GetListTestTraitHarness::proxyInitExecuteSetupOnAllTest();
+
+        $this->assertFalse(GetListTestTraitHarness::$executeSetupOnAllTest);
+    }
+}
+
+class GetListTestTraitHarness extends TestCase
+{
+    use GetListTestTrait;
+
+    public static ?bool $executeSetupOnAllTest = null;
+    public array $calls = [];
+
+    protected function doTestGetList(string $filename, array $params = [], ?string $userLogin = null): ApiOutput
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+
+        return new ApiOutput(new Response());
     }
 
-    public function testTestMethodsExist(): void
+    protected function doTestGetListPaginate(string $filename, ?int $page = null, ?int $limit = null, array $params = [], ?string $userLogin = null): ?ApiOutput
     {
-        $reflection = new \ReflectionClass(GetListTestTrait::class);
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
 
-        $methods = ['testGet', 'testGetAll', 'testGetPageLimit', 'testGetWithoutAuthentication', 'testGetWithoutRight'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-        }
+        return new ApiOutput(new Response());
     }
 
-    public function testInitExecuteSetupOnAllTestExists(): void
+    protected function doTestGetWithoutAuthentication(): ApiOutput
     {
-        $reflection = new \ReflectionClass(GetListTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('initExecuteSetupOnAllTest'));
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+
+        return new ApiOutput(new Response());
     }
 
-    public function testPaginationPropertiesExist(): void
+    protected function doTestGetWithoutRight(?string $userLogin = null): ApiOutput
     {
-        $reflection = new \ReflectionClass(GetListTestTrait::class);
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
 
-        $this->assertTrue($reflection->hasProperty('paginationPage'));
-        $this->assertTrue($reflection->hasProperty('paginationLimit'));
+        return new ApiOutput(new Response());
+    }
 
-        $prop = $reflection->getProperty('paginationPage');
-        $this->assertSame(2, $prop->getDefaultValue());
-
-        $prop = $reflection->getProperty('paginationLimit');
-        $this->assertSame(3, $prop->getDefaultValue());
+    public static function proxyInitExecuteSetupOnAllTest(): void
+    {
+        static::initExecuteSetupOnAllTest();
     }
 }

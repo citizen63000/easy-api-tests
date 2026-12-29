@@ -3,146 +3,256 @@
 namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
 use EasyApiTests\Core\ApiOutput;
+use EasyApiTests\Core\ApiTestAssertionsTrait;
 use EasyApiTests\Crud\Functions\GetTestFunctionsTrait;
+use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
-class GetTestFunctionsTraitTest extends TestCase
+abstract class GetTestFunctionsTraitHarness extends TestCase
 {
+    use ApiTestAssertionsTrait;
     use GetTestFunctionsTrait;
 
-    // Mock required properties
     protected const string baseRouteName = 'test_entity';
-    protected const string entityClass = 'App\\Entity\\TestEntity';
+    protected const string entityClass = 'App\Entity\TestEntity';
     protected const string identifier = 'id';
     protected const string defaultEntityId = '123';
+    protected const string defaultEntityNotFoundId = 'missing';
+    protected const string USER_NORULES_TEST_USERNAME = 'test_user_no_rules';
+    protected const bool strictComparison = true;
+    protected const array assessableFunctions = ['assertId'];
 
-    public function testDoTestGetMethod(): void
+    protected static array $additionalAssessableFunctions = [];
+    protected static string $errorPrefix = '';
+
+    protected static array $responses = [];
+    protected static array $requests = [];
+    protected static array $expectedResponseQueue = [];
+    protected static array $expectedResponseCalls = [];
+
+    protected function setUp(): void
     {
-        // Verify the method exists and has correct signature
-        $reflection = new \ReflectionMethod($this, 'doTestGet');
-        $parameters = $reflection->getParameters();
-
-        $this->assertSame('id', $parameters[0]->getName());
-        $this->assertSame('filename', $parameters[1]->getName());
-        $this->assertSame('userLogin', $parameters[2]->getName());
-
-        // Check default values
-        $this->assertTrue($parameters[0]->isDefaultValueAvailable());
-        $this->assertNull($parameters[0]->getDefaultValue());
-        $this->assertTrue($parameters[1]->isDefaultValueAvailable());
-        $this->assertSame('nominalCase.json', $parameters[1]->getDefaultValue());
-        $this->assertTrue($parameters[2]->isDefaultValueAvailable());
-        $this->assertNull($parameters[2]->getDefaultValue());
+        $this->resetHarness();
     }
 
-    public function testDoTestGenericGetMethod(): void
+    protected function tearDown(): void
     {
-        $reflection = new \ReflectionMethod($this, 'doTestGenericGet');
-        $parameters = $reflection->getParameters();
-
-        $this->assertSame('params', $parameters[0]->getName());
-        $this->assertSame('filename', $parameters[1]->getName());
-        $this->assertSame('userLogin', $parameters[2]->getName());
-
-        // Check default values
-        $this->assertTrue($parameters[0]->isDefaultValueAvailable());
-        $this->assertSame([], $parameters[0]->getDefaultValue());
-        $this->assertTrue($parameters[1]->isDefaultValueAvailable());
-        $this->assertSame('nominalCase.json', $parameters[1]->getDefaultValue());
+        self::assertSame([], self::$responses, 'Not all queued responses were consumed.');
+        self::assertSame([], self::$expectedResponseQueue, 'Not all queued expected responses were consumed.');
     }
 
-    public function testGenerateGetRouteParameters(): void
+    public function resetHarness(): void
     {
-        $params = ['id' => '456', 'filter' => 'active'];
-        $result = static::generateGetRouteParameters($params);
+        self::$responses = [];
+        self::$requests = [];
+        self::$expectedResponseQueue = [];
+        self::$expectedResponseCalls = [];
+    }
 
-        $expected = [
-            'name' => 'test_entity_get',
-            'params' => ['id' => '456', 'filter' => 'active'],
+    public function queueJsonResponse(array $data, int $statusCode = Response::HTTP_OK): void
+    {
+        $response = new Response(json_encode($data, JSON_THROW_ON_ERROR), $statusCode);
+        self::$responses[] = new ApiOutput($response, 'application/json');
+    }
+
+    public function queueExpectedResponse(array $expected): void
+    {
+        self::$expectedResponseQueue[] = $expected;
+    }
+
+    protected function getExpectedResponse(
+        string $filename,
+        string $type,
+        array $result,
+        bool $dateProtection = false,
+    ): array {
+        self::$expectedResponseCalls[] = [
+            'filename' => $filename,
+            'type' => $type,
+            'result' => $result,
+            'dateProtection' => $dateProtection,
         ];
+        self::assertNotEmpty(self::$expectedResponseQueue, 'Unexpected getExpectedResponse call.');
 
-        $this->assertSame($expected, $result);
+        return array_shift(self::$expectedResponseQueue);
     }
 
-    public function testGetGetRouteName(): void
-    {
-        $result = static::getGetRouteName();
-        $this->assertSame('test_entity_get', $result);
-    }
-
-    public function testTraitUsage(): void
-    {
-        // Verify that the trait uses CrudFunctionsTestTrait
-        $traits = class_uses(GetTestFunctionsTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\CrudFunctionsTestTrait', $traits);
-    }
-
-    /**
-     * Test the methods that would be called in authentication tests.
-     */
-    public function testAuthenticationTestMethods(): void
-    {
-        $this->assertTrue(method_exists($this, 'doTestGetWithoutAuthentication'));
-        $this->assertTrue(method_exists($this, 'doTestGetWithoutRight'));
-        $this->assertTrue(method_exists($this, 'doTestGetNotFound'));
-    }
-
-    /**
-     * Mock methods for testing.
-     */
     protected static function httpGetWithLogin(array $route, ?string $userLogin): ApiOutput
     {
-        $response = new Response(json_encode(['id' => 123, 'name' => 'test']), Response::HTTP_OK);
-
-        return new ApiOutput($response, 'application/json');
+        return self::recordRequest('GET', $route, $userLogin, true);
     }
 
     protected static function httpGet(array $route, bool $withAuthentication = true): ApiOutput
     {
-        $statusCode = $withAuthentication ? Response::HTTP_OK : Response::HTTP_UNAUTHORIZED;
-        $content = $withAuthentication ?
-            json_encode(['id' => 123]) :
-            json_encode(['errors' => ['JWT token not found']]);
-
-        $response = new Response($content, $statusCode);
-
-        return new ApiOutput($response, 'application/json');
+        return self::recordRequest('GET', $route, null, $withAuthentication);
     }
 
-    protected function getExpectedResponse(string $filename, string $type, array $result): array
+    private static function recordRequest(
+        string $method,
+        array $route,
+        ?string $userLogin,
+        bool $authenticated,
+    ): ApiOutput {
+        self::$requests[] = [
+            'method' => $method,
+            'route' => $route,
+            'login' => $userLogin,
+            'data' => null,
+            'authenticated' => $authenticated,
+        ];
+        self::assertNotEmpty(self::$responses, "Unexpected {$method} request.");
+
+        return array_shift(self::$responses);
+    }
+
+    protected function expectedRequest(
+        array $route,
+        ?string $login = null,
+        bool $authenticated = true,
+    ): array {
+        return [
+            'method' => 'GET',
+            'route' => $route,
+            'login' => $login,
+            'data' => null,
+            'authenticated' => $authenticated,
+        ];
+    }
+}
+
+class GetTestFunctionsTraitSubsetHarness extends GetTestFunctionsTraitHarness
+{
+    protected const bool strictComparison = false;
+}
+
+class GetTestFunctionsTraitTest extends GetTestFunctionsTraitHarness
+{
+    public function testDoTestGetUsesDefaultIdFilenameAndLoginWithStrictComparison(): void
     {
-        return ['id' => 123, 'name' => 'test entity'];
+        $entity = ['id' => '123', 'name' => 'test', 'nested' => ['value' => 1]];
+        $this->queueJsonResponse($entity);
+        $this->queueExpectedResponse($entity);
+
+        $this->doTestGet();
+
+        self::assertSame([
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['id' => '123']]),
+        ], self::$requests);
+        self::assertSame([
+            [
+                'filename' => 'nominalCase.json',
+                'type' => 'Get',
+                'result' => $entity,
+                'dateProtection' => false,
+            ],
+        ], self::$expectedResponseCalls);
     }
 
-    public static function assertAssessableContent(array $expected, array $actual): void
+    public function testDoTestGenericGetUsesCustomParamsFilenameAndLogin(): void
     {
-        static::assertSame($expected, $actual);
+        $entity = ['uuid' => 'abc', 'name' => 'custom'];
+        $this->queueJsonResponse($entity);
+        $this->queueExpectedResponse($entity);
+
+        $returnValue = $this->doTestGenericGet(
+            ['uuid' => 'abc', 'filter' => 'active'],
+            'custom.json',
+            'alice'
+        );
+
+        self::assertNull($returnValue);
+        self::assertSame([
+            $this->expectedRequest([
+                'name' => 'test_entity_get',
+                'params' => ['uuid' => 'abc', 'filter' => 'active'],
+            ], 'alice'),
+        ], self::$requests);
+        self::assertSame('custom.json', self::$expectedResponseCalls[0]['filename']);
+        self::assertSame('Get', self::$expectedResponseCalls[0]['type']);
     }
 
-    protected static function assertApiProblemError(ApiOutput $apiOutput, int $statusCode, array $errors): void
+    public function testStrictComparisonRejectsAdditionalResponseFields(): void
     {
-        static::assertSame($statusCode, $apiOutput->getStatusCode());
-        $data = $apiOutput->getData();
-        static::assertArrayHasKey('errors', $data);
-        static::assertSame($errors, $data['errors']);
+        $this->queueJsonResponse(['id' => '123', 'name' => 'test', 'extra' => true]);
+        $this->queueExpectedResponse(['id' => '123', 'name' => 'test']);
+
+        $this->expectException(ExpectationFailedException::class);
+
+        $this->doTestGet();
     }
 
-    protected static function getErrorMessageJwtNotFound(): string
+    public function testSubsetComparisonAllowsAdditionalResponseFields(): void
     {
-        return 'JWT token not found';
+        $subset = new GetTestFunctionsTraitSubsetHarness('runTest');
+        $subset->resetHarness();
+        $subset->queueJsonResponse([
+            'id' => '456',
+            'name' => 'test',
+            'extra' => true,
+            'nested' => ['expected' => 1, 'extra' => 2],
+        ]);
+        $subset->queueExpectedResponse(['id' => '456', 'name' => 'test', 'nested' => ['expected' => 1]]);
+
+        $subset->doTestGenericGet(['id' => '456'], 'subset.json', 'bob');
+
+        self::assertSame([
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['id' => '456']], 'bob'),
+        ], self::$requests);
+        self::assertSame('subset.json', self::$expectedResponseCalls[0]['filename']);
     }
 
-    protected static function getErrorMessageRestrictedAccess(): string
+    public function testDoTestGetNotFoundUsesDefaultAndCustomParams(): void
     {
-        return 'Access denied';
+        $this->queueJsonResponse(
+            ['errors' => [self::getErrorMessageEntityNotFound()]],
+            Response::HTTP_NOT_FOUND
+        );
+        $this->queueJsonResponse(
+            ['errors' => [self::getErrorMessageEntityNotFound()]],
+            Response::HTTP_NOT_FOUND
+        );
+
+        $this->doTestGetNotFound();
+        $this->doTestGenericGetNotFound(['uuid' => 'missing-uuid'], 'alice');
+
+        self::assertSame([
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['id' => 'missing']]),
+            $this->expectedRequest([
+                'name' => 'test_entity_get',
+                'params' => ['uuid' => 'missing-uuid'],
+            ], 'alice'),
+        ], self::$requests);
     }
 
-    protected static function getErrorMessageEntityNotFound(): string
+    public function testDoTestGetWithoutAuthenticationUsesDefaultAndCustomParams(): void
     {
-        return 'Entity not found';
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageJwtNotFound()]], Response::HTTP_UNAUTHORIZED);
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageJwtNotFound()]], Response::HTTP_UNAUTHORIZED);
+
+        $this->doTestGetWithoutAuthentication();
+        $this->doTestGenericGetWithoutAuthentication(['uuid' => 'abc']);
+
+        self::assertSame([
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['id' => '123']], null, false),
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['uuid' => 'abc']], null, false),
+        ], self::$requests);
     }
 
-    // Mock constants that the trait might use
-    protected const string USER_NORULES_TEST_USERNAME = 'test_user_no_rules';
+    public function testDoTestGetWithoutRightUsesDefaultAndCustomLogins(): void
+    {
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageRestrictedAccess()]], Response::HTTP_FORBIDDEN);
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageRestrictedAccess()]], Response::HTTP_FORBIDDEN);
+
+        $this->doTestGetWithoutRight();
+        $this->doTestGenericGetWithoutRight(['uuid' => 'abc'], 'alice');
+
+        self::assertSame([
+            $this->expectedRequest(
+                ['name' => 'test_entity_get', 'params' => ['id' => '123']],
+                'test_user_no_rules'
+            ),
+            $this->expectedRequest(['name' => 'test_entity_get', 'params' => ['uuid' => 'abc']], 'alice'),
+        ], self::$requests);
+    }
 }

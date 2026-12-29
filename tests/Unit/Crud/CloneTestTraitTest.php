@@ -7,27 +7,40 @@ use PHPUnit\Framework\TestCase;
 
 class CloneTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $this->assertTrue(trait_exists(CloneTestTrait::class));
+        $harness = new CloneTestTraitHarness('harness');
+
+        $harness->testClone();
+        $harness->testCloneWithoutAuthentication();
+        $harness->testCloneWithoutRights();
+
+        $this->assertSame([
+            ['doTestClone', []],
+            ['doTestCloneWithoutAuthentication', []],
+            ['doTestCloneWithoutRight', []],
+        ], $harness->calls);
+    }
+}
+
+class CloneTestTraitHarness extends TestCase
+{
+    use CloneTestTrait;
+
+    public array $calls = [];
+
+    protected function doTestClone(?string $id = null, string $filename = 'clone.json', array $params = [], bool $testGetAfterClone = true, ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTraitUsesCloneTestFunctionsTrait(): void
+    protected function doTestCloneWithoutAuthentication(?string $id = null, array $params = []): void
     {
-        $traits = class_uses(CloneTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\CloneTestFunctionsTrait', $traits);
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTestMethodsExist(): void
+    protected function doTestCloneWithoutRight(?string $id = null, array $params = [], ?string $userLogin = null): void
     {
-        $reflection = new \ReflectionClass(CloneTestTrait::class);
-
-        $methods = ['testClone', 'testCloneWithoutAuthentication', 'testCloneWithoutRights'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-            $reflectionMethod = $reflection->getMethod($method);
-            $this->assertSame(0, $reflectionMethod->getNumberOfRequiredParameters());
-        }
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 }

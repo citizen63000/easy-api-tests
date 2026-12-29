@@ -7,31 +7,64 @@ use PHPUnit\Framework\TestCase;
 
 class GetTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $this->assertTrue(trait_exists(GetTestTrait::class));
+        $harness = new GetTestTraitHarness('harness');
+
+        $harness->testGet();
+        $harness->testGetNotFound();
+        $harness->testGetWithoutAuthentication();
+        $harness->testGetWithoutRight();
+
+        $this->assertSame([
+            ['doTestGet', ['entity-42']],
+            ['doTestGetNotFound', []],
+            ['doTestGetWithoutAuthentication', []],
+            ['doTestGetWithoutRight', []],
+        ], $harness->calls);
     }
 
-    public function testTraitUsesGetTestFunctionsTrait(): void
+    public function testInitExecuteSetupOnAllTestDisablesSetup(): void
     {
-        $traits = class_uses(GetTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\GetTestFunctionsTrait', $traits);
+        GetTestTraitHarness::$executeSetupOnAllTest = true;
+
+        GetTestTraitHarness::proxyInitExecuteSetupOnAllTest();
+
+        $this->assertFalse(GetTestTraitHarness::$executeSetupOnAllTest);
+    }
+}
+
+class GetTestTraitHarness extends TestCase
+{
+    use GetTestTrait;
+
+    protected const string defaultEntityId = 'entity-42';
+
+    public static ?bool $executeSetupOnAllTest = null;
+    public array $calls = [];
+
+    public function doTestGet(?string $id = null, string $filename = 'nominalCase.json', ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTestMethodsExist(): void
+    public function doTestGetNotFound(?string $id = null, ?string $userLogin = null): void
     {
-        $reflection = new \ReflectionClass(GetTestTrait::class);
-
-        $methods = ['testGet', 'testGetNotFound', 'testGetWithoutAuthentication', 'testGetWithoutRight'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-        }
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testInitExecuteSetupOnAllTestExists(): void
+    public function doTestGetWithoutAuthentication(?string $id = null): void
     {
-        $reflection = new \ReflectionClass(GetTestTrait::class);
-        $this->assertTrue($reflection->hasMethod('initExecuteSetupOnAllTest'));
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public function doTestGetWithoutRight(?string $id = null, ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
+
+    public static function proxyInitExecuteSetupOnAllTest(): void
+    {
+        static::initExecuteSetupOnAllTest();
     }
 }

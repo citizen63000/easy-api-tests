@@ -3,144 +3,338 @@
 namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
 use EasyApiTests\Core\ApiOutput;
+use EasyApiTests\Core\ApiTestAssertionsTrait;
 use EasyApiTests\Crud\Functions\CreateTestFunctionsTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 class CreateTestFunctionsTraitTest extends TestCase
 {
+    use ApiTestAssertionsTrait;
     use CreateTestFunctionsTrait;
 
-    // Mock required properties
     protected const string baseRouteName = 'test_entity';
-    protected const string entityClass = 'App\\Entity\\TestEntity';
+    protected const string entityClass = 'App\Entity\TestEntity';
     protected const string identifier = 'id';
+    protected const bool strictComparison = true;
+    protected const array assessableFunctions = ['assertId'];
 
-    public function testDoTestCreateWithoutAuthenticationMethod(): void
+    protected static array $additionalAssessableFunctions = [];
+    protected static string $errorPrefix = '';
+
+    private static array $responses = [];
+    private static array $requests = [];
+    private static array $dataSentQueue = [];
+    private static array $dataSentCalls = [];
+    private static array $expectedResponseQueue = [];
+    private static array $expectedResponseCalls = [];
+
+    protected function setUp(): void
     {
-        // Verify the method exists and is callable
-        $this->assertTrue(method_exists($this, 'doTestCreateWithoutAuthentication'));
+        self::$responses = [];
+        self::$requests = [];
+        self::$dataSentQueue = [];
+        self::$dataSentCalls = [];
+        self::$expectedResponseQueue = [];
+        self::$expectedResponseCalls = [];
     }
 
-    public function testDoTestCreateWithoutRightMethod(): void
+    protected function tearDown(): void
     {
-        // Verify the method exists and is callable
-        $this->assertTrue(method_exists($this, 'doTestCreateWithoutRight'));
+        self::assertSame([], self::$responses, 'Not all queued responses were consumed.');
+        self::assertSame([], self::$dataSentQueue, 'Not all queued request data was consumed.');
+        self::assertSame([], self::$expectedResponseQueue, 'Not all queued expected responses were consumed.');
     }
 
-    public function testGetCreateRouteName(): void
+    public function testDoTestCreateFollowsGetWithRealCreatedIdAndDefaultArguments(): void
     {
-        $result = static::getCreateRouteName();
-        $this->assertSame('test_entity_create', $result);
+        $this->queueDataSent(['name' => 'created']);
+        $this->queueJsonResponse(['id' => 987654, 'name' => 'created'], Response::HTTP_CREATED);
+        $this->queueJsonResponse(['id' => 987654, 'name' => 'created'], Response::HTTP_OK);
+        $this->queueExpectedResponse(['id' => '\\assertId()', 'name' => 'created']);
+        $this->queueExpectedResponse(['id' => '\\assertId()', 'name' => 'created']);
+
+        $this->callDoTestCreate('create.json');
+
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => []],
+                'login' => null,
+                'data' => ['name' => 'created'],
+                'authenticated' => true,
+            ],
+            [
+                'method' => 'GET',
+                'route' => ['name' => 'test_entity_get', 'params' => ['id' => '987654']],
+                'login' => null,
+                'data' => null,
+                'authenticated' => true,
+            ],
+        ], self::$requests);
+        self::assertSame('987654', self::$requests[1]['route']['params']['id']);
+        self::assertSame([
+            ['filename' => 'create.json', 'type' => 'Create', 'defaultContent' => null],
+        ], self::$dataSentCalls);
+        self::assertSame(['create.json', 'create.json'], array_column(self::$expectedResponseCalls, 'filename'));
+        self::assertSame(['Create', 'Create'], array_column(self::$expectedResponseCalls, 'type'));
+        self::assertSame([true, true], array_column(self::$expectedResponseCalls, 'dateProtection'));
     }
 
-    public function testTraitUsage(): void
+    public function testDoTestCreateWithoutGetUsesCustomParamsAndLogin(): void
     {
-        // Verify that the trait uses CrudFunctionsTestTrait
-        $traits = class_uses(CreateTestFunctionsTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\CrudFunctionsTestTrait', $traits);
+        $this->queueDataSent(['name' => 'custom']);
+        $this->queueJsonResponse(['id' => 456, 'name' => 'custom'], Response::HTTP_CREATED);
+        $this->queueExpectedResponse(['id' => '\\assertId()', 'name' => 'custom']);
+
+        $this->callDoTestCreate('custom.json', ['category' => 'test'], false, 'alice');
+
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => ['category' => 'test']],
+                'login' => 'alice',
+                'data' => ['name' => 'custom'],
+                'authenticated' => true,
+            ],
+        ], self::$requests);
+        self::assertCount(1, self::$expectedResponseCalls);
     }
 
-    /**
-     * Mock method for testing - normally provided by AbstractApiTestCase.
-     */
-    protected static function httpPostWithLogin(array $route, ?string $userLogin, array $data = []): ApiOutput
+    public function testDoTestCreateInvalidSendsDataAndAssertsProblem(): void
     {
-        $response = new Response(json_encode(['id' => 123, 'name' => 'test']), Response::HTTP_CREATED);
+        $this->queueDataSent(['name' => '']);
+        $this->queueJsonResponse(['errors' => ['invalid_name']], Response::HTTP_UNPROCESSABLE_ENTITY);
 
-        return new ApiOutput($response, 'application/json');
+        $this->callDoTestCreateInvalid(
+            'invalid.json',
+            ['category' => 'test'],
+            ['invalid_name'],
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            'alice'
+        );
+
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => ['category' => 'test']],
+                'login' => 'alice',
+                'data' => ['name' => ''],
+                'authenticated' => true,
+            ],
+        ], self::$requests);
+        self::assertSame('invalid.json', self::$dataSentCalls[0]['filename']);
+        self::assertSame('Create', self::$dataSentCalls[0]['type']);
     }
 
-    /**
-     * Mock method for testing - normally provided by AbstractApiTestCase.
-     */
-    protected static function httpPost(array $route, array $data = [], bool $withAuthentication = true): ApiOutput
+    public function testDoTestCreateWithoutAuthenticationUsesDefaultAndCustomParams(): void
     {
-        $statusCode = $withAuthentication ? Response::HTTP_UNAUTHORIZED : Response::HTTP_CREATED;
-        $content = $withAuthentication ?
-            json_encode(['errors' => ['JWT token not found']]) :
-            json_encode(['id' => 123]);
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageJwtNotFound()]], Response::HTTP_UNAUTHORIZED);
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageJwtNotFound()]], Response::HTTP_UNAUTHORIZED);
 
-        $response = new Response($content, $statusCode);
+        $this->callDoTestCreateWithoutAuthentication();
+        $this->callDoTestCreateWithoutAuthentication(['category' => 'test']);
 
-        return new ApiOutput($response, 'application/json');
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => []],
+                'login' => null,
+                'data' => [],
+                'authenticated' => false,
+            ],
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => ['category' => 'test']],
+                'login' => null,
+                'data' => [],
+                'authenticated' => false,
+            ],
+        ], self::$requests);
     }
 
-    /**
-     * Mock method for testing.
-     */
-    protected function getCurrentDir(): string
+    public function testDoTestCreateWithoutRightUsesDefaultAndCustomLogins(): void
     {
-        return '/tmp/test';
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageRestrictedAccess()]], Response::HTTP_FORBIDDEN);
+        $this->queueJsonResponse(['errors' => [self::getErrorMessageRestrictedAccess()]], Response::HTTP_FORBIDDEN);
+
+        $this->callDoTestCreateWithoutRight();
+        $this->callDoTestCreateWithoutRight(['category' => 'test'], 'alice');
+
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => []],
+                'login' => 'test_user_no_rules',
+                'data' => [],
+                'authenticated' => true,
+            ],
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => ['category' => 'test']],
+                'login' => 'alice',
+                'data' => [],
+                'authenticated' => true,
+            ],
+        ], self::$requests);
     }
 
-    /**
-     * Mock method for testing.
-     */
+    public function testDoTestCreateForbiddenActionSupportsDefaultsAndCustomError(): void
+    {
+        $this->queueJsonResponse(
+            ['errors' => [self::getErrorMessageRestrictedAccess()]],
+            Response::HTTP_UNPROCESSABLE_ENTITY
+        );
+        $this->queueDataSent(['name' => 'forbidden']);
+        $this->queueJsonResponse(['errors' => ['custom.forbidden']], Response::HTTP_CONFLICT);
+
+        $this->callDoTestCreateForbiddenAction();
+        $this->callDoTestCreateForbiddenAction(
+            'forbidden.json',
+            ['category' => 'test'],
+            'alice',
+            ['custom.forbidden'],
+            Response::HTTP_CONFLICT
+        );
+
+        self::assertSame([
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => []],
+                'login' => null,
+                'data' => [],
+                'authenticated' => true,
+            ],
+            [
+                'method' => 'POST',
+                'route' => ['name' => 'test_entity_create', 'params' => ['category' => 'test']],
+                'login' => 'alice',
+                'data' => ['name' => 'forbidden'],
+                'authenticated' => true,
+            ],
+        ], self::$requests);
+        self::assertSame([
+            ['filename' => 'forbidden.json', 'type' => 'Create', 'defaultContent' => null],
+        ], self::$dataSentCalls);
+    }
+
+    public function callDoTestCreate(
+        string $filename,
+        array $params = [],
+        bool $testGetAfterCreate = true,
+        ?string $userLogin = null,
+    ): void {
+        $this->doTestCreate($filename, $params, $testGetAfterCreate, $userLogin);
+    }
+
+    public function callDoTestCreateInvalid(
+        string $filename,
+        array $params,
+        array $expectedErrors,
+        int $expectedStatusCode = Response::HTTP_UNPROCESSABLE_ENTITY,
+        ?string $userLogin = null,
+    ): void {
+        $this->doTestCreateInvalid($filename, $params, $expectedErrors, $expectedStatusCode, $userLogin);
+    }
+
+    public function callDoTestCreateWithoutAuthentication(array $params = []): void
+    {
+        $this->doTestCreateWithoutAuthentication($params);
+    }
+
+    public function callDoTestCreateWithoutRight(array $params = [], ?string $userLogin = null): void
+    {
+        $this->doTestCreateWithoutRight($params, $userLogin);
+    }
+
+    public function callDoTestCreateForbiddenAction(
+        ?string $filename = null,
+        array $params = [],
+        ?string $userLogin = null,
+        array $messages = [],
+        int $errorCode = Response::HTTP_UNPROCESSABLE_ENTITY,
+    ): void {
+        $this->doTestCreateForbiddenAction($filename, $params, $userLogin, $messages, $errorCode);
+    }
+
+    private function queueDataSent(array $data): void
+    {
+        self::$dataSentQueue[] = $data;
+    }
+
+    private function queueExpectedResponse(array $expected): void
+    {
+        self::$expectedResponseQueue[] = $expected;
+    }
+
+    private function queueJsonResponse(array $data, int $statusCode): void
+    {
+        $response = new Response(json_encode($data, JSON_THROW_ON_ERROR), $statusCode);
+        self::$responses[] = new ApiOutput($response, 'application/json');
+    }
+
     protected function getDataSent(string $filename, string $type, ?array $defaultContent = null): array
     {
-        return ['name' => 'test entity', 'description' => 'test description'];
+        self::$dataSentCalls[] = [
+            'filename' => $filename,
+            'type' => $type,
+            'defaultContent' => $defaultContent,
+        ];
+        self::assertNotEmpty(self::$dataSentQueue, 'Unexpected getDataSent call.');
+
+        return array_shift(self::$dataSentQueue);
     }
 
-    /**
-     * Mock method for testing.
-     */
-    protected function getExpectedResponse(string $filename, string $type, array $result, bool $dateProtection = false): array
+    protected function getExpectedResponse(
+        string $filename,
+        string $type,
+        array $result,
+        bool $dateProtection = false,
+    ): array {
+        self::$expectedResponseCalls[] = [
+            'filename' => $filename,
+            'type' => $type,
+            'result' => $result,
+            'dateProtection' => $dateProtection,
+        ];
+        self::assertNotEmpty(self::$expectedResponseQueue, 'Unexpected getExpectedResponse call.');
+
+        return array_shift(self::$expectedResponseQueue);
+    }
+
+    protected static function httpPostWithLogin(array $route, ?string $userLogin, array $data = []): ApiOutput
     {
-        return ['id' => 123, 'name' => 'test entity'];
+        return self::recordRequest('POST', $route, $userLogin, $data, true);
     }
 
-    /**
-     * Mock method for testing.
-     */
-    public static function assertAssessableContent(array $expected, array $actual): void
+    protected static function httpPost(array $route, array $data = [], bool $withAuthentication = true): ApiOutput
     {
-        // Mock implementation for testing
-        static::assertSame($expected, $actual);
+        return self::recordRequest('POST', $route, null, $data, $withAuthentication);
     }
 
-    /**
-     * Mock method for testing.
-     */
-    protected function doTestGetAfterSave(string $id, string $filename, ?string $userLogin = null): void
+    protected static function httpGetWithLogin(array $route, ?string $userLogin): ApiOutput
     {
-        // Mock implementation - just verify method can be called
+        return self::recordRequest('GET', $route, $userLogin, null, true);
     }
 
-    public function testDoTestCreateRouteGeneration(): void
-    {
-        // Test that doTestCreate would use correct route parameters
-        $params = ['category' => 'test'];
-        $expectedRoute = ['name' => 'test_entity_create', 'params' => $params];
+    private static function recordRequest(
+        string $method,
+        array $route,
+        ?string $userLogin,
+        ?array $data,
+        bool $authenticated,
+    ): ApiOutput {
+        self::$requests[] = [
+            'method' => $method,
+            'route' => $route,
+            'login' => $userLogin,
+            'data' => $data,
+            'authenticated' => $authenticated,
+        ];
+        self::assertNotEmpty(self::$responses, "Unexpected {$method} request.");
 
-        // Since we can't easily test the full doTestCreate method without mocking many dependencies,
-        // we'll test the route generation logic that it uses
-        $routeName = static::getCreateRouteName();
-        $actualRoute = ['name' => $routeName, 'params' => $params];
-
-        $this->assertSame($expectedRoute, $actualRoute);
+        return array_shift(self::$responses);
     }
 
-    /**
-     * Test the structure and expected behavior of doTestCreate method.
-     */
-    public function testDoTestCreateMethodStructure(): void
-    {
-        $reflection = new \ReflectionMethod($this, 'doTestCreate');
-        $parameters = $reflection->getParameters();
-
-        // Verify method signature
-        $this->assertSame('filename', $parameters[0]->getName());
-        $this->assertSame('params', $parameters[1]->getName());
-        $this->assertSame('testGetAfterCreate', $parameters[2]->getName());
-        $this->assertSame('userLogin', $parameters[3]->getName());
-
-        // Verify default values
-        $this->assertTrue($parameters[1]->isDefaultValueAvailable());
-        $this->assertSame([], $parameters[1]->getDefaultValue());
-        $this->assertTrue($parameters[2]->isDefaultValueAvailable());
-        $this->assertTrue($parameters[2]->getDefaultValue());
-        $this->assertTrue($parameters[3]->isDefaultValueAvailable());
-        $this->assertNull($parameters[3]->getDefaultValue());
-    }
+    protected const string USER_NORULES_TEST_USERNAME = 'test_user_no_rules';
 }

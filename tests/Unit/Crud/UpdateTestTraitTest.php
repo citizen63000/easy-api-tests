@@ -4,30 +4,54 @@ namespace EasyApiTests\Tests\Unit\Crud;
 
 use EasyApiTests\Crud\UpdateTestTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 class UpdateTestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    public function testPublicEntryPointsDelegateWithExactArguments(): void
     {
-        $this->assertTrue(trait_exists(UpdateTestTrait::class));
+        $harness = new UpdateTestTraitHarness('harness');
+
+        $harness->testPutExistingEntity();
+        $harness->testPutUnexistingEntity();
+        $harness->testPutWithoutAuthentication();
+        $harness->testPutWithoutRight();
+
+        $this->assertSame([
+            ['doTestUpdate', ['entity-42', 'nominalCase.json']],
+            ['doTestUpdateNotFound', ['missing-404']],
+            ['doTestUpdateWithoutAuthentication', []],
+            ['doTestUpdateWithoutRight', []],
+        ], $harness->calls);
+    }
+}
+
+class UpdateTestTraitHarness extends TestCase
+{
+    use UpdateTestTrait;
+
+    protected const string defaultEntityId = 'entity-42';
+    protected const string defaultEntityNotFoundId = 'missing-404';
+
+    public array $calls = [];
+
+    protected function doTestUpdate(?string $id = null, ?string $filename = '', array $params = [], ?string $userLogin = null, bool $doGetTest = true, int $expectedResponseCode = Response::HTTP_OK): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTraitUsesUpdateTestFunctionsTrait(): void
+    public function doTestUpdateNotFound(?string $id = null, array $params = [], ?string $userLogin = null): void
     {
-        $traits = class_uses(UpdateTestTrait::class);
-        $this->assertContains('EasyApiTests\Crud\Functions\UpdateTestFunctionsTrait', $traits);
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 
-    public function testTestMethodsExist(): void
+    protected function doTestUpdateWithoutAuthentication(?string $id = null, array $params = []): void
     {
-        $reflection = new \ReflectionClass(UpdateTestTrait::class);
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
+    }
 
-        $methods = ['testPutExistingEntity', 'testPutUnexistingEntity', 'testPutWithoutAuthentication', 'testPutWithoutRight'];
-
-        foreach ($methods as $method) {
-            $this->assertTrue($reflection->hasMethod($method), "Method {$method} should exist");
-            $reflectionMethod = $reflection->getMethod($method);
-            $this->assertSame(0, $reflectionMethod->getNumberOfRequiredParameters());
-        }
+    protected function doTestUpdateWithoutRight(?string $id = null, array $params = [], ?string $userLogin = null): void
+    {
+        $this->calls[] = [__FUNCTION__, \func_get_args()];
     }
 }

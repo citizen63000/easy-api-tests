@@ -2,31 +2,58 @@
 
 namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
+use EasyApiTests\Core\ApiOutput;
 use EasyApiTests\Crud\Functions\Generic401TestTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 class Generic401TestTraitTest extends TestCase
 {
-    public function testTraitExists(): void
+    protected function setUp(): void
     {
-        $this->assertTrue(trait_exists(Generic401TestTrait::class));
+        Generic401TraitHarness::reset();
     }
 
-    public function testTestGet401MethodExists(): void
+    public function testGet401RequestsRouteWithEmptyParamsAndWithoutAuthentication(): void
     {
-        $reflection = new \ReflectionClass(Generic401TestTrait::class);
-        $this->assertTrue($reflection->hasMethod('testGet401'));
+        $harness = new Generic401TraitHarness('testGet401');
+
+        $harness->testGet401();
+
+        self::assertSame([[
+            'route' => ['name' => 'test_entity_get', 'params' => []],
+            'withAuthentication' => false,
+        ]], Generic401TraitHarness::$httpGetCalls);
+        self::assertSame(Response::HTTP_UNAUTHORIZED, Generic401TraitHarness::$lastApiOutput->getStatusCode());
+        self::assertSame(['errors' => ['jwt_not_found']], Generic401TraitHarness::$lastApiOutput->getData());
+    }
+}
+
+class Generic401TraitHarness extends TestCase
+{
+    use Generic401TestTrait;
+
+    protected const string routeName = 'test_entity_get';
+
+    public static array $httpGetCalls = [];
+    public static ?ApiOutput $lastApiOutput = null;
+
+    public static function reset(): void
+    {
+        self::$httpGetCalls = [];
+        self::$lastApiOutput = null;
     }
 
-    public function testTestGet401HasNoRequiredParameters(): void
+    protected static function httpGet(array $route, bool $withAuthentication = true): ApiOutput
     {
-        $reflection = new \ReflectionMethod(Generic401TestTrait::class, 'testGet401');
-        $this->assertSame(0, $reflection->getNumberOfRequiredParameters());
-    }
+        self::$httpGetCalls[] = ['route' => $route, 'withAuthentication' => $withAuthentication];
 
-    public function testTestGet401IsPublic(): void
-    {
-        $reflection = new \ReflectionMethod(Generic401TestTrait::class, 'testGet401');
-        $this->assertTrue($reflection->isPublic());
+        $response = new Response(
+            json_encode(['errors' => ['jwt_not_found']], JSON_THROW_ON_ERROR),
+            Response::HTTP_UNAUTHORIZED
+        );
+        self::$lastApiOutput = new ApiOutput($response, 'application/json');
+
+        return self::$lastApiOutput;
     }
 }
