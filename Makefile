@@ -1,4 +1,4 @@
-# Makefile pour Easy API Core
+# Makefile pour Easy API Tests
 
 .PHONY: help install test test-coverage test-coverage-html clean rebuild coverage
 
@@ -63,7 +63,7 @@ shell: ## Ouvrir un shell dans le conteneur
 	docker compose exec app sh
 
 connect: ## Se connecter au conteneur avec un shell interactif
-	docker exec -it easy-api-core-app sh
+	docker exec -it easy-api-tests-app sh
 
 phpunit: ## Exécuter PHPUnit directement
 	./vendor/bin/phpunit --configuration phpunit.xml.dist

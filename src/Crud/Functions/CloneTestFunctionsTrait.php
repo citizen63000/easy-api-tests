@@ -33,7 +33,7 @@ trait CloneTestFunctionsTrait
     /**
      * POST - Error case - 401 - Without authentication.
      */
-    protected function doTestCloneWithoutAuthentication(array $params = []): void
+    protected function doTestCloneWithoutAuthentication(?string $id = null, array $params = []): void
     {
         $params += [static::identifier => $id ?? static::defaultEntityId];
         $apiOutput = self::httpPost(['name' => static::getCloneRouteName(), 'params' => $params], [], false);
@@ -43,7 +43,7 @@ trait CloneTestFunctionsTrait
     /**
      * POST - Error case - 403 - Missing right.
      */
-    protected function doTestCloneWithoutRight(array $params = [], ?string $userLogin = null): void
+    protected function doTestCloneWithoutRight(?string $id = null, array $params = [], ?string $userLogin = null): void
     {
         $params += [static::identifier => $id ?? static::defaultEntityId];
 

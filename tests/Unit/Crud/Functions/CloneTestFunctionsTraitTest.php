@@ -2,11 +2,23 @@
 
 namespace EasyApiTests\Tests\Unit\Crud\Functions;
 
+use EasyApiTests\Core\ApiOutput;
 use EasyApiTests\Crud\Functions\CloneTestFunctionsTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 class CloneTestFunctionsTraitTest extends TestCase
 {
+    use CloneTestFunctionsTrait;
+
+    protected const string baseRouteName = 'test_entity';
+    protected const string identifier = 'id';
+    protected const string defaultEntityId = '123';
+    protected const string USER_NORULES_TEST_USERNAME = 'test_user_no_rules';
+
+    private static array $lastRoute = [];
+    private static ?string $lastUserLogin = null;
+
     public function testTraitExists(): void
     {
         $this->assertTrue(trait_exists(CloneTestFunctionsTrait::class));
@@ -62,5 +74,76 @@ class CloneTestFunctionsTraitTest extends TestCase
         $this->assertSame([], $params[1]->getDefaultValue());
         $this->assertNull($params[2]->getDefaultValue());
         $this->assertNull($params[3]->getDefaultValue());
+    }
+
+    public function testDoTestCloneWithoutAuthenticationUsesIdParameter(): void
+    {
+        $this->doTestCloneWithoutAuthentication('456', ['filter' => 'value']);
+
+        $this->assertSame([
+            'name' => 'test_entity_clone',
+            'params' => ['filter' => 'value', 'id' => '456'],
+        ], self::$lastRoute);
+
+        $this->doTestCloneWithoutAuthentication();
+
+        $this->assertSame([
+            'name' => 'test_entity_clone',
+            'params' => ['id' => '123'],
+        ], self::$lastRoute);
+    }
+
+    public function testDoTestCloneWithoutRightUsesIdParameter(): void
+    {
+        $this->doTestCloneWithoutRight('456', ['filter' => 'value'], 'custom_user');
+
+        $this->assertSame([
+            'name' => 'test_entity_clone',
+            'params' => ['filter' => 'value', 'id' => '456'],
+        ], self::$lastRoute);
+        $this->assertSame('custom_user', self::$lastUserLogin);
+
+        $this->doTestCloneWithoutRight();
+
+        $this->assertSame([
+            'name' => 'test_entity_clone',
+            'params' => ['id' => '123'],
+        ], self::$lastRoute);
+        $this->assertSame('test_user_no_rules', self::$lastUserLogin);
+    }
+
+    protected static function httpPost(array $route, array $data = [], bool $withAuthentication = true): ApiOutput
+    {
+        self::$lastRoute = $route;
+        $response = new Response(json_encode(['errors' => ['JWT token not found']]), Response::HTTP_UNAUTHORIZED);
+
+        return new ApiOutput($response, 'application/json');
+    }
+
+    protected static function httpPostWithLogin(array $route, ?string $userLogin, array $data = []): ApiOutput
+    {
+        self::$lastRoute = $route;
+        self::$lastUserLogin = $userLogin;
+        $response = new Response(json_encode(['errors' => ['Access denied']]), Response::HTTP_FORBIDDEN);
+
+        return new ApiOutput($response, 'application/json');
+    }
+
+    protected static function assertApiProblemError(ApiOutput $apiOutput, int $statusCode, array $errors): void
+    {
+        static::assertSame($statusCode, $apiOutput->getStatusCode());
+        $data = $apiOutput->getData();
+        static::assertArrayHasKey('errors', $data);
+        static::assertSame($errors, $data['errors']);
+    }
+
+    protected static function getErrorMessageJwtNotFound(): string
+    {
+        return 'JWT token not found';
+    }
+
+    protected static function getErrorMessageRestrictedAccess(): string
+    {
+        return 'Access denied';
     }
 }
